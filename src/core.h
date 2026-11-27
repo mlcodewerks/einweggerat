@@ -34,7 +34,7 @@ class Core {
     void save_state(const fs::path &path);
     void load_state(const fs::path &path);
     double fps = 60;
-    bool paused = false, audio_enabled = true;
+    bool paused = false, fast_forward = false, audio_enabled = true;
     Audio audio;
     Midi midi;
     std::vector<Option> options;
@@ -62,7 +62,6 @@ class Core {
     retro_audio_buffer_status_callback buffer_status{};
     retro_core_options_update_display_callback option_display{};
     uint64_t previous_time = 0;
-    double sample_rate = 48000;
     std::array<unsigned, input_players> applied_controllers{};
     void apply_controllers();
     static Core *active;

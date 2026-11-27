@@ -225,7 +225,6 @@ void Core::apply_av(const retro_system_av_info &info) {
         throw std::runtime_error("Invalid core AV timing");
     if (audio_enabled)
         audio.start(info.timing.sample_rate);
-    sample_rate = info.timing.sample_rate;
     fps = info.timing.fps;
     video_shaders().source_fps = float(fps);
     previous_time = 0;
@@ -235,16 +234,23 @@ void Core::run() {
     if (!game_loaded)
         return;
     apply_controllers();
-    if (paused)
+    audio.set_playback_enabled(!paused && !fast_forward);
+    midi.audio.set_playback_enabled(!paused && !fast_forward);
+    if (paused) {
+        previous_time = 0;
         return;
+    }
     const auto now = native_nanoseconds();
     if (frame_time.callback)
-        frame_time.callback(previous_time ? retro_usec_t((now - previous_time) / 1000)
-                                          : frame_time.reference);
-    previous_time = now;
+        frame_time.callback(!fast_forward && previous_time ? retro_usec_t((now - previous_time) / 1000)
+                                                           : frame_time.reference);
+    previous_time = fast_forward ? 0 : now;
+    audio.begin_frame();
     if (buffer_status.callback) {
-        auto percent = unsigned(std::clamp(audio.queued_seconds() / 0.1 * 100, 0.0, 100.0));
-        buffer_status.callback(audio.running(), percent, percent < 20);
+        unsigned occupancy;
+        bool underrun_likely;
+        const bool playing = audio.buffer_status(fps, occupancy, underrun_likely);
+        buffer_status.callback(playing, occupancy, underrun_likely);
     }
     pending_samples.clear();
     api->run();
@@ -253,7 +259,7 @@ void Core::run() {
     if (!callback_error.empty())
         throw std::runtime_error(callback_error);
     if (audio_enabled)
-        midi.frame(fps);
+        midi.frame(fps, !fast_forward);
     ++frames;
     if (frames % 600 == 0)
         save_ram();
@@ -273,7 +279,7 @@ void Core::reset() {
     if (game_loaded) {
         api->reset();
         audio.clear();
-        audio.dsp.reset(float(sample_rate));
+        midi.audio.clear();
         previous_time = 0;
     }
 }
@@ -305,7 +311,7 @@ void Core::load_state(const fs::path &path) {
     if (!api->unserialize(bytes.data(), bytes.size()))
         throw std::runtime_error("State load failed");
     audio.clear();
-    audio.dsp.reset(float(sample_rate));
+    midi.audio.clear();
     previous_time = 0;
 }
 void Core::restore_options() {
@@ -517,7 +523,7 @@ bool Core::environment_impl(unsigned command, void *data) {
         *static_cast<int *>(data) = 3;
         return true;
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
-        *static_cast<bool *>(data) = false;
+        *static_cast<bool *>(data) = fast_forward;
         return true;
     case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
         *static_cast<unsigned *>(data) = 2;

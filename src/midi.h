@@ -11,7 +11,7 @@ class Midi {
     bool enabled() const;
     bool write(uint8_t byte, uint32_t delta_us);
     bool flush();
-    void frame(double fps);
+    void frame(double fps, bool playback);
     void render(float *stereo, uint32_t frames);
     Audio audio;
     std::string error;

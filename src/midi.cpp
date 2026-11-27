@@ -156,17 +156,20 @@ void Midi::render(float *stereo, uint32_t frames) {
         frames -= count;
     }
 }
-void Midi::frame(double fps) {
+void Midi::frame(double fps, bool playback) {
     if (!enabled() || !std::isfinite(fps) || fps < 1)
         return;
-    if (!audio.running())
+    if (playback && !audio.running())
         audio.start(48000);
+    audio.begin_frame();
     flush();
     remainder += 48000 / fps;
     unsigned count = unsigned(remainder);
     remainder -= count;
     std::vector<float> samples(count * 2);
     render(samples.data(), count);
+    if (!playback)
+        return;
     std::vector<int16_t> pcm(samples.size());
     for (size_t i = 0; i < pcm.size(); ++i)
         pcm[i] = int16_t(

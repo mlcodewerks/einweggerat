@@ -247,9 +247,10 @@ int main() {
             std::vector<CoreInfo> candidates;
             int selected_candidate = 0;
             fs::path choice_content;
-            bool running = true, settings = false, input_settings = false, options = false, logs = false, fast_forward = false;
+            bool running = true, settings = false, input_settings = false, options = false, logs = false;
             unsigned slot = 0;
             uint64_t iteration = 0, deadline = native_nanoseconds();
+            double frame_fraction = 0, paced_fps = 0;
             Timer timer;
             std::function<void()> pending;
             auto queue_load = [&](fs::path selected_core, fs::path selected_content) {
@@ -346,6 +347,7 @@ int main() {
                         action();
                         failure.clear();
                         deadline = native_nanoseconds();
+                        frame_fraction = 0;
                     } catch (const std::exception &e) {
                         failure = e.what();
                         if (hidden)
@@ -406,11 +408,8 @@ int main() {
                         ImGui::EndMenu();
                     }
                     if (ImGui::BeginMenu(ICON_FK_GAMEPAD " Emulation", core.loaded())) {
-                        if (ImGui::MenuItem("Pause", nullptr, &core.paused)) {
-                            core.audio.clear();
-                            core.midi.audio.clear();
-                        }
-                        ImGui::MenuItem("Fast forward", nullptr, &fast_forward);
+                        ImGui::MenuItem("Pause", nullptr, &core.paused);
+                        ImGui::MenuItem("Fast forward", nullptr, &core.fast_forward);
                         if (ImGui::MenuItem("Reset"))
                             pending = [&] { core.reset(); };
                         if (ImGui::BeginMenu("State slot")) {
@@ -608,22 +607,25 @@ int main() {
                 video.present();
                 if (limit && iteration >= limit)
                     break;
-                double fps = core.loaded() && !core.paused ? core.fps : 60;
-                if (!fast_forward) {
-                    double correction = 1;
-                    if (core.audio.running() && !core.paused)
-                        correction = std::clamp(
-                            1 + (std::max(core.audio.queued_seconds(), core.midi.audio.queued_seconds()) -
-                                 0.08) *
-                                    0.1,
-                            0.995, 1.005);
-                    deadline += uint64_t(1e9 / fps * correction);
-                    auto now = native_nanoseconds();
-                    if (deadline + 250000000 < now)
+                const double fps = core.loaded() && !core.paused ? core.fps : 60;
+                const auto now = native_nanoseconds();
+                if (core.fast_forward || paced_fps != fps) {
+                    deadline = now;
+                    frame_fraction = 0;
+                    paced_fps = fps;
+                }
+                if (!core.fast_forward) {
+                    // Keep the core's nominal frame clock through short overruns.
+                    frame_fraction += 1e9 / fps;
+                    const auto interval = uint64_t(frame_fraction);
+                    frame_fraction -= interval;
+                    deadline += interval;
+                    if (now > deadline && now - deadline > interval * 4) {
                         deadline = now;
+                        frame_fraction = 0;
+                    }
                     timer.until(deadline);
-                } else
-                    deadline = native_nanoseconds();
+                }
             }
             if (verify && !video.verified_frames)
                 throw std::runtime_error("No software video frames were verified");

@@ -3,8 +3,10 @@
 #include "input.h"
 #include "midi.h"
 #include "vfs.h"
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <future>
 static void require(bool ok, const char *message) {
     if (!ok)
         throw std::runtime_error(message);
@@ -111,17 +113,70 @@ int main(int argc, char **argv) {
         midi.stop();
         std::puts("PASS SpessaSynth: root SoundFont gating, note synthesis, running status and realtime");
         Audio audio;
-        audio.start(48000);
-        std::vector<int16_t> silence(960, 0);
-        for (int i = 0; i < 30; ++i) {
-            audio.push(silence.data(), 480);
-            Sleep(10);
-        }
+        auto wait_for_audio = [](auto predicate, const char *failure) {
+            const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (!predicate() && std::chrono::steady_clock::now() < limit)
+                Sleep(5);
+            require(predicate(), failure);
+        };
+        audio.start(48000.5);
+        std::vector<int16_t> silence(2 * 8000);
+        audio.push(silence.data(), 480);
+        Sleep(40);
+        unsigned occupancy;
+        bool underrun_likely;
+        require(audio.buffer_status(60, occupancy, underrun_likely) && occupancy > 0 && underrun_likely &&
+                    std::abs(audio.queued_seconds() - 480 / 48000.5) < 1e-10 && audio.underruns == 0,
+                "WASAPI consumed audio before startup reserve");
+        audio.push(silence.data(), 8000);
+        wait_for_audio([&] { return audio.underrun_events == 1; }, "WASAPI failed to play the startup reserve");
+        audio.push(silence.data(), 480);
+        wait_for_audio([&] { return audio.queued_seconds() == 0; }, "WASAPI held PCM after a runtime underrun");
+        require(audio.underrun_events == 1, "One starvation episode counted more than once");
+
+        audio.set_playback_enabled(false);
+        audio.push(silence.data(), 8000);
+        require(!audio.buffer_status(60, occupancy, underrun_likely) && occupancy == 0 && !underrun_likely &&
+                    audio.queued_seconds() == 0,
+                "Disabled WASAPI playback retained PCM");
+        audio.set_playback_enabled(true);
+        audio.push(silence.data(), 480);
+        Sleep(40);
+        require(std::abs(audio.queued_seconds() - 480 / 48000.5) < 1e-10,
+                "WASAPI resumed before rebuilding its reserve");
+        audio.push(silence.data(), 8000);
+        audio.push(silence.data(), 1500);
+        wait_for_audio([&] { return audio.queued_seconds() < 0.15; }, "WASAPI did not restart after muting");
+        audio.start(48000.75);
+        require(audio.running() && audio.queued_seconds() == 0 && audio.dsp.sample_rate() == 48000.75f,
+                "Fractional source-rate change retained old audio");
+        audio.push(silence.data(), 480);
+        audio.clear();
+        require(audio.queued_seconds() == 0, "Clear retained queued WASAPI audio");
         require(audio.running(), audio.error().c_str());
         audio.start(44100);
         require(audio.running(), audio.error().c_str());
+        std::vector<int16_t> burst(2 * 44100);
+        audio.begin_frame();
+        const auto write_start = std::chrono::steady_clock::now();
+        audio.push(burst.data(), burst.size() / 2);
+        require(audio.producer_timeouts == 1 && audio.dropped > 0 &&
+                    std::chrono::steady_clock::now() - write_start < std::chrono::seconds(1),
+                "A full WASAPI FIFO exceeded the producer's write budget");
+        audio.clear();
+        auto writer = std::async(std::launch::async, [&] {
+            audio.begin_frame();
+            audio.push(burst.data(), burst.size() / 2);
+        });
+        wait_for_audio([&] { return audio.queued_seconds() >= 0.35; }, "WASAPI FIFO did not fill");
+        audio.set_playback_enabled(false);
+        require(writer.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready,
+                "Muting WASAPI did not wake the waiting producer");
+        writer.get();
+        require(audio.queued_seconds() == 0 && audio.producer_timeouts == 1,
+                "A canceled producer timed out or queued stale PCM");
         audio.stop();
-        std::puts("PASS real WASAPI shared playback and source-rate reconfiguration");
+        std::puts("PASS real WASAPI playback, underrun recovery, muting, rate changes and bounded writes");
         fs::remove_all(scratch);
         return 0;
     } catch (const std::exception &e) {
