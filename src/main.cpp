@@ -1,4 +1,5 @@
 #include "IconsForkAwesome.h"
+#include "cheat_window.h"
 #include "core.h"
 #include "core_catalog.h"
 #include "core_library.h"
@@ -52,14 +53,16 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         rescan_input = true;
         break;
     case WM_DROPFILES: {
-        auto drop = reinterpret_cast<HDROP>(wparam);
-        unsigned count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
+        const auto drop = reinterpret_cast<HDROP>(wparam);
+        const unsigned count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
         for (unsigned i = 0; i < count; ++i) {
-            UINT chars = DragQueryFileW(drop, i, nullptr, 0);
+            const UINT chars = DragQueryFileW(drop, i, nullptr, 0);
             std::wstring path(chars + 1, 0);
-            DragQueryFileW(drop, i, path.data(), chars + 1);
-            path.resize(chars);
-            dropped.emplace_back(path);
+            const UINT copied = DragQueryFileW(drop, i, path.data(), chars + 1);
+            if (copied) {
+                path.resize(copied);
+                dropped.emplace_back(std::move(path));
+            }
         }
         DragFinish(drop);
         return 0;
@@ -226,7 +229,6 @@ int main() {
             Input controls;
             controls.init(window);
             input = &controls;
-            DragAcceptFiles(window, TRUE);
             Core core(video, controls, directory);
             core.audio_enabled = !no_audio;
             dsp_settings dsp;
@@ -243,6 +245,7 @@ int main() {
             core.log("Discovered " + std::to_string(catalog.cores.size()) + " libretro cores.\n");
             FilePicker picker;
             dsp_chain_window dsp_window;
+            CheatWindow cheat_window;
             bool choosing = false, show_cores = false;
             std::vector<CoreInfo> candidates;
             int selected_candidate = 0;
@@ -253,26 +256,31 @@ int main() {
             double frame_fraction = 0, paced_fps = 0;
             Timer timer;
             std::function<void()> pending;
+            auto unload_core = [&] {
+                cheat_window.reset();
+                core.unload();
+            };
             auto queue_load = [&](fs::path selected_core, fs::path selected_content) {
                 library = std::move(selected_core);
                 content = std::move(selected_content);
                 pending = [&, load_core = library, load_content = content] {
+                    cheat_window.reset();
                     core.load(load_core, load_content);
                 };
             };
-            auto select_content = [&](const fs::path &path) {
+            auto select_content = [&](const fs::path &path, bool startup = false) {
                 auto matches = catalog.matching(path);
                 if (matches.empty()) {
                     failure =
                         "No discovered core supports " + path.extension().u8string() +
                         ". Place a compatible core DLL or ZIP beside the executable or in cores/, then rescan.";
                     core.log(failure + "\n");
-                    if (hidden)
+                    if (startup && hidden)
                         throw std::runtime_error(failure);
                 } else if (matches.size() == 1)
                     queue_load(matches.front().path, path);
                 else {
-                    if (hidden)
+                    if (startup && hidden)
                         throw std::runtime_error(
                             "Multiple cores support this content; specify --core or choose one in the UI.");
                     choice_content = path;
@@ -289,9 +297,10 @@ int main() {
             if (!library.empty())
                 core.load(library, content);
             else if (!content.empty())
-                select_content(content);
+                select_content(content, true);
             if (require_hardware && !video.hardware_active())
                 throw std::runtime_error("Core did not activate a hardware context");
+            DragAcceptFiles(window, TRUE);
             if (!hidden)
                 ShowWindow(window, SW_SHOWDEFAULT);
             while (running) {
@@ -309,36 +318,50 @@ int main() {
                     rescan_input = false;
                 }
                 if (!dropped.empty()) {
-                    fs::path dropped_core, dropped_content;
-                    for (const auto &path : dropped) {
-                        auto ext = path.extension().u8string();
-                        std::transform(ext.begin(), ext.end(), ext.begin(),
-                                       [](unsigned char c) { return char(std::tolower(c)); });
-                        if (ext == ".dll" || CoreLibrary::archive_has_core(path))
-                            dropped_core = path;
-                        else if (dropped_content.empty())
-                            dropped_content = path;
-                    }
-                    dropped.clear();
-                    if (!dropped_core.empty()) {
-                        if (!dropped_content.empty())
-                            queue_load(dropped_core, dropped_content);
-                        else {
-                            catalog.add(dropped_core);
-                            bool contentless = false;
-                            for (const auto &known : catalog.cores)
-                                if (fs::equivalent(known.path, dropped_core))
-                                    contentless = known.contentless;
-                            if (contentless)
-                                queue_load(dropped_core, {});
-                            else
-                                picker.open("Select content for core", ".*", directory, false,
-                                            [&, selected = dropped_core](const fs::path &path) {
-                                                queue_load(selected, path);
-                                            });
+                    std::vector<fs::path> paths;
+                    paths.swap(dropped);
+                    try {
+                        fs::path dropped_core, dropped_content;
+                        for (const auto &path : paths) {
+                            std::error_code error;
+                            if (!fs::is_regular_file(path, error)) {
+                                core.log("Cannot use dropped file " + path.u8string() + ": " +
+                                             (error ? error.message() : "Not a regular file") + "\n",
+                                         LogSource::Frontend, RETRO_LOG_ERROR);
+                                continue;
+                            }
+                            auto ext = path.extension().u8string();
+                            std::transform(ext.begin(), ext.end(), ext.begin(),
+                                           [](unsigned char c) { return char(std::tolower(c)); });
+                            if (ext == ".dll" || CoreLibrary::archive_has_core(path))
+                                dropped_core = path;
+                            else if (dropped_content.empty())
+                                dropped_content = path;
                         }
-                    } else if (!dropped_content.empty())
-                        select_content(dropped_content);
+                        if (!dropped_core.empty()) {
+                            if (!dropped_content.empty())
+                                queue_load(dropped_core, dropped_content);
+                            else {
+                                catalog.add(dropped_core);
+                                const auto *known = catalog.find(dropped_core);
+                                if (known && known->contentless)
+                                    queue_load(dropped_core, {});
+                                else
+                                    picker.open("Select content for core", ".*", directory, false,
+                                                [&, selected = dropped_core](const fs::path &path) {
+                                                    queue_load(selected, path);
+                                                });
+                            }
+                        } else if (!dropped_content.empty()) {
+                            if (core.supports_content(dropped_content))
+                                queue_load(core.library_path(), dropped_content);
+                            else
+                                select_content(dropped_content);
+                        }
+                    } catch (const std::exception &e) {
+                        core.log(std::string("Cannot process dropped files: ") + e.what() + "\n",
+                                 LogSource::Frontend, RETRO_LOG_ERROR);
+                    }
                 }
                 if (pending) {
                     auto action = std::move(pending);
@@ -367,7 +390,7 @@ int main() {
                     core.run();
                 } catch (const std::exception &e) {
                     failure = e.what();
-                    core.unload();
+                    unload_core();
                     if (hidden)
                         throw;
                 }
@@ -402,7 +425,7 @@ int main() {
                                         });
                         }
                         if (ImGui::MenuItem("Close core", nullptr, false, core.loaded()))
-                            pending = [&] { core.unload(); };
+                            pending = unload_core;
                         if (ImGui::MenuItem("Exit"))
                             running = false;
                         ImGui::EndMenu();
@@ -412,6 +435,7 @@ int main() {
                         ImGui::MenuItem("Fast forward", nullptr, &core.fast_forward);
                         if (ImGui::MenuItem("Reset"))
                             pending = [&] { core.reset(); };
+                        ImGui::MenuItem("Cheats", nullptr, &cheat_window.visible);
                         if (ImGui::BeginMenu("State slot")) {
                             for (unsigned i = 0; i < 10; ++i)
                                 if (ImGui::MenuItem(std::to_string(i).c_str(), nullptr, i == slot))
@@ -593,6 +617,7 @@ int main() {
                 draw_shader_chain_window(video.context() == Context::Vulkan);
                 draw_input_window(controls, input_settings);
                 draw_core_options(core, options);
+                cheat_window.draw(core, directory);
                 draw_log_window(logs);
                 ImGui::Render();
                 ++iteration;

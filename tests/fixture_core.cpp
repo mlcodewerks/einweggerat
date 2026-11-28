@@ -8,6 +8,8 @@ static retro_input_poll_t poll;
 static retro_input_state_t input;
 static unsigned frame;
 static std::array<uint8_t, 128> ram{};
+static std::array<uint8_t, 32> system_ram{};
+static std::array<const char *, 8> cheat_codes{};
 static std::array<unsigned, 16> controller_devices{};
 static bool RETRO_CALLCONV update_options_display() {
     retro_variable toggle{"fixture_toggle", nullptr};
@@ -71,6 +73,7 @@ RETRO_API void retro_get_system_av_info(retro_system_av_info *info) {
 }
 RETRO_API bool retro_load_game(const retro_game_info *) {
     frame = 0;
+    system_ram.fill(0);
 #ifdef FIXTURE_HARDWARE
     return fixture_hardware_load(environment, video);
 #else
@@ -79,7 +82,10 @@ RETRO_API bool retro_load_game(const retro_game_info *) {
 }
 RETRO_API bool retro_load_game_special(unsigned, const retro_game_info *, size_t) { return false; }
 RETRO_API void retro_unload_game() {}
-RETRO_API void retro_reset() { frame = 0; }
+RETRO_API void retro_reset() {
+    frame = 0;
+    retro_cheat_reset();
+}
 RETRO_API void retro_set_controller_port_device(unsigned port, unsigned device) {
     if (port < controller_devices.size())
         controller_devices[port] = device;
@@ -139,9 +145,15 @@ __declspec(dllexport) bool fixture_define_options(unsigned version) {
 }
 RETRO_API unsigned retro_get_region() { return RETRO_REGION_NTSC; }
 RETRO_API void *retro_get_memory_data(unsigned id) {
+    if (id == RETRO_MEMORY_SYSTEM_RAM)
+        return system_ram.data();
     return id == RETRO_MEMORY_SAVE_RAM ? ram.data() : nullptr;
 }
-RETRO_API size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? ram.size() : 0; }
+RETRO_API size_t retro_get_memory_size(unsigned id) {
+    if (id == RETRO_MEMORY_SYSTEM_RAM)
+        return system_ram.size();
+    return id == RETRO_MEMORY_SAVE_RAM ? ram.size() : 0;
+}
 RETRO_API size_t retro_serialize_size() { return sizeof(frame); }
 RETRO_API bool retro_serialize(void *data, size_t size) {
     if (size != sizeof(frame))
@@ -153,10 +165,25 @@ RETRO_API bool retro_unserialize(const void *data, size_t size) {
     if (size != sizeof(frame))
         return false;
     std::memcpy(&frame, data, size);
+    retro_cheat_reset();
     return true;
 }
-RETRO_API void retro_cheat_reset() {}
-RETRO_API void retro_cheat_set(unsigned, bool, const char *) {}
+RETRO_API void retro_cheat_reset() { cheat_codes.fill(nullptr); }
+RETRO_API void retro_cheat_set(unsigned index, bool enabled, const char *code) {
+    if (index < cheat_codes.size())
+        cheat_codes[index] = enabled ? code : nullptr;
+}
+__declspec(dllexport) const char *fixture_cheat_code(unsigned index) {
+    return index < cheat_codes.size() ? cheat_codes[index] : nullptr;
+}
+__declspec(dllexport) bool fixture_map_cheat_memory() {
+    const retro_memory_descriptor descriptors[] = {
+        {RETRO_MEMDESC_SYSTEM_RAM, system_ram.data(), 4, 0, 0, 0, 4, nullptr},
+        {RETRO_MEMDESC_SYSTEM_RAM, system_ram.data(), 16, 4, 0, 0, 8, nullptr},
+        {RETRO_MEMDESC_SYSTEM_RAM | RETRO_MEMDESC_CONST, system_ram.data(), 24, 12, 0, 0, 4, nullptr}};
+    retro_memory_map map{descriptors, 3};
+    return environment(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &map);
+}
 RETRO_API void retro_run() {
     poll();
     input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK);

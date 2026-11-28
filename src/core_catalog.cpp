@@ -35,11 +35,12 @@ bool RETRO_CALLCONV metadata_environment(unsigned command, void *data) {
     return false;
 }
 } // namespace
-bool CoreInfo::supports(const fs::path &content) const {
+bool core_supports_content(const fs::path &content, const std::string &valid_extensions) {
     auto ext = lower(content.extension().u8string());
-    if (ext.empty())
-        return false;
-    return ::extensions(extensions).count(ext.substr(1)) != 0;
+    return !ext.empty() && extensions(valid_extensions).count(ext.substr(1)) != 0;
+}
+bool CoreInfo::supports(const fs::path &content) const {
+    return core_supports_content(content, extensions);
 }
 void CoreCatalog::sort() {
     std::sort(cores.begin(), cores.end(), [](const CoreInfo &a, const CoreInfo &b) {
@@ -47,10 +48,15 @@ void CoreCatalog::sort() {
         return left == right ? lower(a.path.u8string()) < lower(b.path.u8string()) : left < right;
     });
 }
-bool CoreCatalog::add(const fs::path &path) {
+const CoreInfo *CoreCatalog::find(const fs::path &path) const {
     for (const auto &known : cores)
         if (same(known.path, path))
-            return true;
+            return &known;
+    return nullptr;
+}
+bool CoreCatalog::add(const fs::path &path) {
+    if (find(path))
+        return true;
     if (!CoreLibrary::accepts(path))
         return false;
     const auto absolute = fs::absolute(path);
@@ -138,9 +144,11 @@ void CoreCatalog::scan(const fs::path &directory, const fs::path &active_core) {
 }
 std::vector<CoreInfo> CoreCatalog::matching(const fs::path &content) const {
     std::vector<CoreInfo> result;
-    for (const auto &core : cores)
-        if (core.supports(content))
+    for (const auto &core : cores) {
+        std::error_code error;
+        if (core.supports(content) && fs::is_regular_file(core.path, error))
             result.push_back(core);
+    }
     return result;
 }
 std::string CoreCatalog::filters() const {

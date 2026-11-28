@@ -25,6 +25,7 @@ deps += declare_dependency(link_with: spessa_lib, include_directories: spessa_in
 subdir('third_party/libretro-dsp')
 deps += dsp_dep
 platform = static_library('platform', ['src/core_library.cpp', 'third_party/MemoryModulePP.c', 'third_party/miniz.c', 'src/common.cpp', 'src/command_line.cpp', 'src/log.cpp', 'src/log_window.cpp', 'src/core_catalog.cpp', 'src/core_options_window.cpp', 'src/rom_browser.cpp', 'src/ui_fonts.cpp', 'src/video.cpp', 'src/out_vulkan.cpp', 'src/audio.cpp', 'src/input.cpp', 'src/input_bindings.cpp', 'src/input_model.cpp', 'src/input_window.cpp', 'src/vfs.cpp', 'src/midi.cpp',
+  'src/cheats.cpp', 'src/cheat_window.cpp',
   'src/shader_chain.cpp', 'src/shader_chain_window.cpp', 'src/shader_source_editor.cpp', 'third_party/ImGuiColorTextEdit/TextEditor.cpp',
   'src/shader_library.cpp', 'src/shader_runtime.cpp', 'src/shader_gl.cpp', 'src/shader_diagnostics.cpp', 'src/shader_source_io.cpp', 'src/dsp_chain.cpp', 'src/dsp_chain_window.cpp',
   'third_party/graphics/glad.cpp', 'third_party/graphics/volk.c',
@@ -68,6 +69,8 @@ catalog_tests = executable('catalog-tests', 'tests/catalog_tests.cpp', include_d
 test('core-discovery', catalog_tests, args: [fixture.full_path(), meson.current_build_dir() / 'catalog-test'], timeout: 30)
 test('content-first-startup', find_program('python3'),
   args: [files('tests/run_content_startup.py'), app, fixture, meson.current_build_dir() / 'content-startup'], timeout: 45)
+test('window-file-drop', find_program('python3'),
+  args: [files('tests/window_file_drop.py'), app, fixture, meson.current_build_dir()], timeout: 45)
 test('gui-command-line', find_program('python3'), args: [files('tests/gui_cli_tests.py'), app], timeout: 35)
 browser_tests = executable('browser-tests', 'tests/rom_browser_smoke.cpp', include_directories: inc, link_with: platform, dependencies: deps)
 test('rom-browser-open-save', browser_tests, args: [meson.current_build_dir() / 'browser-test'], timeout: 30)

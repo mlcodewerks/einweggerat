@@ -1,4 +1,5 @@
 #include "core.h"
+#include "core_catalog.h"
 #include "core_library.h"
 #include "native.h"
 #include "shader_chain.h"
@@ -31,9 +32,11 @@ struct Core::Api {
     decltype(&retro_unserialize) unserialize = nullptr;
     decltype(&retro_get_memory_data) memory = nullptr;
     decltype(&retro_get_memory_size) memory_size = nullptr;
-    template <class T> void bind(T &target, const char *name) {
+    decltype(&retro_cheat_reset) cheat_reset = nullptr;
+    decltype(&retro_cheat_set) cheat_set = nullptr;
+    template <class T> void bind(T &target, const char *name, bool required = true) {
         target = reinterpret_cast<T>(module->symbol(name));
-        if (!target)
+        if (!target && required)
             throw std::runtime_error(std::string("Missing core export: ") + name);
     }
 };
@@ -62,6 +65,9 @@ void Core::log(const std::string &text, LogSource source, retro_log_level level)
 }
 std::string Core::log_text() { return plain_log(); }
 std::vector<LogEntry> Core::log_entries() { return snapshot_log(); }
+bool Core::supports_content(const fs::path &path) const {
+    return loaded() && core_supports_content(path, valid_extensions);
+}
 void RETRO_CALLCONV Core::core_log(retro_log_level level, const char *format, ...) {
     if (!active)
         return;
@@ -113,6 +119,8 @@ void Core::load(const fs::path &library, const fs::path &content) {
         BIND(memory, "get_memory_data");
         BIND(memory_size, "get_memory_size");
 #undef BIND
+        api->bind(api->cheat_reset, "retro_cheat_reset", false);
+        api->bind(api->cheat_set, "retro_cheat_set", false);
         if (api->version() != RETRO_API_VERSION)
             throw std::runtime_error("Unsupported libretro API version");
         api->set_environment(environment);
@@ -131,6 +139,7 @@ void Core::load(const fs::path &library, const fs::path &content) {
         retro_system_info info{};
         api->system_info(&info);
         title = info.library_name ? info.library_name : core_path.stem().u8string();
+        valid_extensions = info.valid_extensions ? info.valid_extensions : "";
         retro_game_info game{};
         game.path = content_path_utf8.c_str();
         if (content.empty() && !supports_no_game)
@@ -197,8 +206,11 @@ void Core::unload() {
     midi.stop();
     // GPU resources and callbacks must be retired while the core DLL is loaded.
     video.stop_core();
-    if (game_loaded)
+    if (game_loaded) {
+        if (!core_cheats.empty())
+            api->cheat_reset();
         api->unload_game();
+    }
     game_loaded = false;
     if (initialized)
         api->deinit();
@@ -209,12 +221,17 @@ void Core::unload() {
     option_categories.clear();
     content_bytes.clear();
     pending_samples.clear();
+    core_cheats.clear();
+    memory_cheats.clear();
+    cheat_memory.clear();
+    cheat_memory_error = false;
     callback_error.clear();
     disks = {};
     frame_time = {};
     buffer_status = {};
     option_display = {};
     title.clear();
+    valid_extensions.clear();
     if (!failure.empty())
         log("Save error: " + failure + "\n");
 }
@@ -258,6 +275,8 @@ void Core::run() {
         audio.push(pending_samples.data(), pending_samples.size() / 2);
     if (!callback_error.empty())
         throw std::runtime_error(callback_error);
+    if (!memory_cheats.empty())
+        run_memory_cheats();
     if (audio_enabled)
         midi.frame(fps, !fast_forward);
     ++frames;
@@ -278,6 +297,8 @@ void Core::apply_controllers() {
 void Core::reset() {
     if (game_loaded) {
         api->reset();
+        if (!core_cheats.empty())
+            apply_core_cheats();
         audio.clear();
         midi.audio.clear();
         previous_time = 0;
@@ -310,10 +331,71 @@ void Core::load_state(const fs::path &path) {
     auto bytes = read_file(path);
     if (!api->unserialize(bytes.data(), bytes.size()))
         throw std::runtime_error("State load failed");
+    if (!core_cheats.empty())
+        apply_core_cheats();
     audio.clear();
     midi.audio.clear();
     previous_time = 0;
 }
+void Core::set_cheats(const std::vector<Cheat> &cheats) {
+    if (!game_loaded)
+        throw std::runtime_error("Load a game or core before applying cheats");
+    if (cheats.size() > max_cheats)
+        throw std::runtime_error("Too many cheats");
+
+    std::vector<std::string> codes;
+    std::vector<MemoryCheat> patches;
+    uint64_t writes = 0;
+    for (const auto &cheat : cheats) {
+        if (!cheat.enabled)
+            continue;
+        if (cheat.memory) {
+            const auto &patch = *cheat.memory;
+            if (patch.size_index > 5 || patch.operation > CheatOperation::IfGreater)
+                throw std::runtime_error("Invalid memory cheat operation or size");
+            if (patch.operation >= CheatOperation::Set && patch.operation <= CheatOperation::Decrease)
+                writes += patch.repeat;
+            patches.push_back(patch);
+        } else {
+            if (cheat.code.find_first_not_of(" \t\r\n") == std::string::npos)
+                throw std::runtime_error("Enter a code for each enabled emulator cheat");
+            codes.push_back(cheat.code);
+        }
+    }
+    if (!codes.empty() && (!api->cheat_reset || !api->cheat_set))
+        throw std::runtime_error("This core does not export the libretro cheat interface");
+    if (writes > max_cheat_writes_per_frame)
+        throw std::runtime_error("Enabled memory cheats exceed the write limit per frame");
+
+    if (codes != core_cheats) {
+        // Keep the old code strings alive through retro_cheat_reset.
+        core_cheats.swap(codes);
+        apply_core_cheats();
+    }
+    memory_cheats = std::move(patches);
+    cheat_memory_error = false;
+}
+
+void Core::apply_core_cheats() {
+    api->cheat_reset();
+    for (unsigned i = 0; i < core_cheats.size(); ++i)
+        api->cheat_set(i, true, core_cheats[i].c_str());
+}
+
+void Core::run_memory_cheats() {
+    bool success;
+    if (cheat_memory.empty()) {
+        const CheatMemoryRegion ram{static_cast<uint8_t *>(api->memory(RETRO_MEMORY_SYSTEM_RAM)),
+                                    api->memory_size(RETRO_MEMORY_SYSTEM_RAM)};
+        success = apply_memory_cheats(memory_cheats, &ram, 1);
+    } else {
+        success = apply_memory_cheats(memory_cheats, cheat_memory.data(), cheat_memory.size());
+    }
+    if (!success && !cheat_memory_error)
+        log("One or more cheats could not access the requested core memory.\n", LogSource::Frontend, RETRO_LOG_WARN);
+    cheat_memory_error = !success;
+}
+
 void Core::restore_options() {
     saved_options.clear();
     std::ifstream file(directory / L"config" / (core_path.stem().wstring() + L".options"));
@@ -450,6 +532,24 @@ bool Core::environment_impl(unsigned command, void *data) {
     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
         supports_no_game = *static_cast<bool *>(data);
         return true;
+    case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
+        const auto &map = *static_cast<const retro_memory_map *>(data);
+        if (map.num_descriptors && !map.descriptors)
+            return false;
+        std::vector<CheatMemoryRegion> regions;
+        for (unsigned i = 0; i < map.num_descriptors; ++i) {
+            const auto &desc = map.descriptors[i];
+            if (!desc.ptr || !desc.len || !(desc.flags & RETRO_MEMDESC_SYSTEM_RAM))
+                continue;
+            const auto address = reinterpret_cast<uintptr_t>(desc.ptr);
+            if (desc.offset > UINTPTR_MAX - address || desc.len - 1 > UINTPTR_MAX - address - desc.offset)
+                return false;
+            regions.push_back({static_cast<uint8_t *>(desc.ptr) + desc.offset, desc.len,
+                               (desc.flags & RETRO_MEMDESC_CONST) == 0});
+        }
+        cheat_memory = std::move(regions);
+        return true;
+    }
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
         return video.set_format(*static_cast<retro_pixel_format *>(data));
     case RETRO_ENVIRONMENT_SET_HW_RENDER:

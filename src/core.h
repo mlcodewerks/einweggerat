@@ -1,5 +1,6 @@
 #pragma once
 #include "audio.h"
+#include "cheats.h"
 #include "common.h"
 #include "input.h"
 #include "log.h"
@@ -28,7 +29,10 @@ class Core {
     void save_state(unsigned slot);
     void load_state(unsigned slot);
     void set_option(Option &option, const std::string &value);
+    void set_cheats(const std::vector<Cheat> &cheats);
+    bool cheat_memory_unavailable() const { return cheat_memory_error; }
     bool loaded() const { return game_loaded; }
+    bool supports_content(const fs::path &path) const;
     const std::string &name() const { return title; }
     const fs::path &library_path() const { return core_path; }
     void save_state(const fs::path &path);
@@ -53,9 +57,13 @@ class Core {
     Input &input;
     fs::path directory, core_path, content_path, save_path;
     std::string system_directory, save_directory, assets_directory, core_path_utf8, content_path_utf8, title,
-        callback_error;
+        valid_extensions, callback_error;
     std::vector<uint8_t> content_bytes;
     std::map<std::string, std::string> saved_options;
+    std::vector<std::string> core_cheats;
+    std::vector<MemoryCheat> memory_cheats;
+    std::vector<CheatMemoryRegion> cheat_memory;
+    bool cheat_memory_error = false;
     bool initialized = false, game_loaded = false, variables_changed = false, supports_no_game = false,
          shutdown_requested = false;
     retro_frame_time_callback frame_time{};
@@ -64,6 +72,8 @@ class Core {
     uint64_t previous_time = 0;
     std::array<unsigned, input_players> applied_controllers{};
     void apply_controllers();
+    void apply_core_cheats();
+    void run_memory_cheats();
     static Core *active;
     static bool RETRO_CALLCONV environment(unsigned command, void *data);
     bool environment_impl(unsigned command, void *data);

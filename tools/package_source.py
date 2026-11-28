@@ -11,8 +11,11 @@ def main():
     parser.add_argument('--output', type=Path, default=root / 'dist/einweggerat-source.zip')
     args = parser.parse_args()
     files = [root / name for name in (
-        '.clang-format', '.gitignore', 'LICENSE', 'README.md', 'THIRD_PARTY.md',
-        'meson.build', 'build.ps1')]
+        '.clang-format', '.gitignore', 'LICENSE', 'THIRD_PARTY.md',
+        'meson.build', 'build.bat')]
+    readme = root / 'README.md'
+    if readme.is_file():
+        files.append(readme)
     for name in ('src', 'third_party', 'tests', 'tools', 'loader'):
         directory = root / name
         for path in [directory, *directory.rglob('*')]:
