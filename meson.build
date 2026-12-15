@@ -3,6 +3,7 @@ if host_machine.system() != 'windows' or host_machine.cpu_family() != 'x86_64'
   error('einweggerat supports Windows x64 only.')
 endif
 cpp = meson.get_compiler('cpp')
+cc = meson.get_compiler('c')
 add_project_arguments('-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-DUNICODE', '-D_UNICODE', '-D_WIN32_WINNT=0x0A00', '-DVK_USE_PLATFORM_WIN32_KHR', language: ['c', 'cpp'])
 if cpp.get_id() == 'gcc'
   add_project_link_arguments('-static', '-static-libgcc', '-static-libstdc++', language: 'cpp')
@@ -19,8 +20,18 @@ endif
 subdir('third_party/spessasynth')
 spessa_inc = include_directories('third_party/spessasynth/spessasynth_core/include', 'third_party/spessasynth/spessasynth_core/src',
   'third_party/spessasynth/spessasynth_core/include/spessasynth/sflist', 'third_party/spessasynth/spessasynth_core/extern/json')
-math = meson.get_compiler('c').find_library('m', required: false)
+math = cc.find_library('m', required: false)
 spessa_lib = static_library('spessasynth', spessa_sources, include_directories: spessa_inc, dependencies: [dependency('threads'), math])
+if cc.get_id() == 'gcc' and meson.backend() == 'ninja'
+  # On Windows, Meson updates the existing GNU archive. Recreate it after
+  # configuring so removed SpessaSynth sources cannot leave stale members.
+  meson.add_postconf_script(find_program('python3'), '-c', '''
+import sys
+from pathlib import Path
+
+Path(sys.argv[1]).unlink(missing_ok=True)
+''', spessa_lib.full_path())
+endif
 deps += declare_dependency(link_with: spessa_lib, include_directories: spessa_inc)
 subdir('third_party/libretro-dsp')
 deps += dsp_dep

@@ -305,6 +305,9 @@ static void volkGenLoadInstance(void* context, PFN_vkVoidFunction (*load)(void*,
 #if defined(VK_EXT_cooperative_matrix_maintenance1)
 	vkGetPhysicalDeviceCooperativeMatrixProperties2EXT = (PFN_vkGetPhysicalDeviceCooperativeMatrixProperties2EXT)load(context, "vkGetPhysicalDeviceCooperativeMatrixProperties2EXT");
 #endif /* defined(VK_EXT_cooperative_matrix_maintenance1) */
+#if defined(VK_EXT_cooperative_vector)
+	vkGetPhysicalDeviceCooperativeVectorPropertiesEXT = (PFN_vkGetPhysicalDeviceCooperativeVectorPropertiesEXT)load(context, "vkGetPhysicalDeviceCooperativeVectorPropertiesEXT");
+#endif /* defined(VK_EXT_cooperative_vector) */
 #if defined(VK_EXT_debug_report)
 	vkCreateDebugReportCallbackEXT = (PFN_vkCreateDebugReportCallbackEXT)load(context, "vkCreateDebugReportCallbackEXT");
 	vkDebugReportMessageEXT = (PFN_vkDebugReportMessageEXT)load(context, "vkDebugReportMessageEXT");
@@ -456,6 +459,10 @@ static void volkGenLoadInstance(void* context, PFN_vkVoidFunction (*load)(void*,
 	vkAcquireWinrtDisplayNV = (PFN_vkAcquireWinrtDisplayNV)load(context, "vkAcquireWinrtDisplayNV");
 	vkGetWinrtDisplayNV = (PFN_vkGetWinrtDisplayNV)load(context, "vkGetWinrtDisplayNV");
 #endif /* defined(VK_NV_acquire_winrt_display) */
+#if defined(VK_NV_application_driver_state)
+	vkGetApplicationDriverStateDataNV = (PFN_vkGetApplicationDriverStateDataNV)load(context, "vkGetApplicationDriverStateDataNV");
+	vkRestoreApplicationDriverStateNV = (PFN_vkRestoreApplicationDriverStateNV)load(context, "vkRestoreApplicationDriverStateNV");
+#endif /* defined(VK_NV_application_driver_state) */
 #if defined(VK_NV_cooperative_matrix)
 	vkGetPhysicalDeviceCooperativeMatrixPropertiesNV = (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesNV)load(context, "vkGetPhysicalDeviceCooperativeMatrixPropertiesNV");
 #endif /* defined(VK_NV_cooperative_matrix) */
@@ -812,6 +819,10 @@ static void volkGenLoadDevice(void* context, PFN_vkVoidFunction (*load)(void*, c
 	vkCmdBeginConditionalRenderingEXT = (PFN_vkCmdBeginConditionalRenderingEXT)load(context, "vkCmdBeginConditionalRenderingEXT");
 	vkCmdEndConditionalRenderingEXT = (PFN_vkCmdEndConditionalRenderingEXT)load(context, "vkCmdEndConditionalRenderingEXT");
 #endif /* defined(VK_EXT_conditional_rendering) */
+#if defined(VK_EXT_cooperative_vector)
+	vkCmdConvertCooperativeVectorMatrixEXT = (PFN_vkCmdConvertCooperativeVectorMatrixEXT)load(context, "vkCmdConvertCooperativeVectorMatrixEXT");
+	vkConvertCooperativeVectorMatrixEXT = (PFN_vkConvertCooperativeVectorMatrixEXT)load(context, "vkConvertCooperativeVectorMatrixEXT");
+#endif /* defined(VK_EXT_cooperative_vector) */
 #if defined(VK_EXT_custom_resolve) && (defined(VK_KHR_dynamic_rendering) || defined(VK_VERSION_1_3))
 	vkCmdBeginCustomResolveEXT = (PFN_vkCmdBeginCustomResolveEXT)load(context, "vkCmdBeginCustomResolveEXT");
 #endif /* defined(VK_EXT_custom_resolve) && (defined(VK_KHR_dynamic_rendering) || defined(VK_VERSION_1_3)) */
@@ -1668,6 +1679,9 @@ static void volkGenLoadInstanceTable(struct VolkInstanceTable* table, void* cont
 #if defined(VK_EXT_cooperative_matrix_maintenance1)
 	table->vkGetPhysicalDeviceCooperativeMatrixProperties2EXT = (PFN_vkGetPhysicalDeviceCooperativeMatrixProperties2EXT)load(context, "vkGetPhysicalDeviceCooperativeMatrixProperties2EXT");
 #endif /* defined(VK_EXT_cooperative_matrix_maintenance1) */
+#if defined(VK_EXT_cooperative_vector)
+	table->vkGetPhysicalDeviceCooperativeVectorPropertiesEXT = (PFN_vkGetPhysicalDeviceCooperativeVectorPropertiesEXT)load(context, "vkGetPhysicalDeviceCooperativeVectorPropertiesEXT");
+#endif /* defined(VK_EXT_cooperative_vector) */
 #if defined(VK_EXT_debug_report)
 	table->vkCreateDebugReportCallbackEXT = (PFN_vkCreateDebugReportCallbackEXT)load(context, "vkCreateDebugReportCallbackEXT");
 	table->vkDebugReportMessageEXT = (PFN_vkDebugReportMessageEXT)load(context, "vkDebugReportMessageEXT");
@@ -1819,6 +1833,10 @@ static void volkGenLoadInstanceTable(struct VolkInstanceTable* table, void* cont
 	table->vkAcquireWinrtDisplayNV = (PFN_vkAcquireWinrtDisplayNV)load(context, "vkAcquireWinrtDisplayNV");
 	table->vkGetWinrtDisplayNV = (PFN_vkGetWinrtDisplayNV)load(context, "vkGetWinrtDisplayNV");
 #endif /* defined(VK_NV_acquire_winrt_display) */
+#if defined(VK_NV_application_driver_state)
+	table->vkGetApplicationDriverStateDataNV = (PFN_vkGetApplicationDriverStateDataNV)load(context, "vkGetApplicationDriverStateDataNV");
+	table->vkRestoreApplicationDriverStateNV = (PFN_vkRestoreApplicationDriverStateNV)load(context, "vkRestoreApplicationDriverStateNV");
+#endif /* defined(VK_NV_application_driver_state) */
 #if defined(VK_NV_cooperative_matrix)
 	table->vkGetPhysicalDeviceCooperativeMatrixPropertiesNV = (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesNV)load(context, "vkGetPhysicalDeviceCooperativeMatrixPropertiesNV");
 #endif /* defined(VK_NV_cooperative_matrix) */
@@ -2175,6 +2193,10 @@ static void volkGenLoadDeviceTable(struct VolkDeviceTable* table, void* context,
 	table->vkCmdBeginConditionalRenderingEXT = (PFN_vkCmdBeginConditionalRenderingEXT)load(context, "vkCmdBeginConditionalRenderingEXT");
 	table->vkCmdEndConditionalRenderingEXT = (PFN_vkCmdEndConditionalRenderingEXT)load(context, "vkCmdEndConditionalRenderingEXT");
 #endif /* defined(VK_EXT_conditional_rendering) */
+#if defined(VK_EXT_cooperative_vector)
+	table->vkCmdConvertCooperativeVectorMatrixEXT = (PFN_vkCmdConvertCooperativeVectorMatrixEXT)load(context, "vkCmdConvertCooperativeVectorMatrixEXT");
+	table->vkConvertCooperativeVectorMatrixEXT = (PFN_vkConvertCooperativeVectorMatrixEXT)load(context, "vkConvertCooperativeVectorMatrixEXT");
+#endif /* defined(VK_EXT_cooperative_vector) */
 #if defined(VK_EXT_custom_resolve) && (defined(VK_KHR_dynamic_rendering) || defined(VK_VERSION_1_3))
 	table->vkCmdBeginCustomResolveEXT = (PFN_vkCmdBeginCustomResolveEXT)load(context, "vkCmdBeginCustomResolveEXT");
 #endif /* defined(VK_EXT_custom_resolve) && (defined(VK_KHR_dynamic_rendering) || defined(VK_VERSION_1_3)) */
@@ -3340,6 +3362,11 @@ PFN_vkCmdEndConditionalRenderingEXT vkCmdEndConditionalRenderingEXT;
 #if defined(VK_EXT_cooperative_matrix_maintenance1)
 PFN_vkGetPhysicalDeviceCooperativeMatrixProperties2EXT vkGetPhysicalDeviceCooperativeMatrixProperties2EXT;
 #endif /* defined(VK_EXT_cooperative_matrix_maintenance1) */
+#if defined(VK_EXT_cooperative_vector)
+PFN_vkCmdConvertCooperativeVectorMatrixEXT vkCmdConvertCooperativeVectorMatrixEXT;
+PFN_vkConvertCooperativeVectorMatrixEXT vkConvertCooperativeVectorMatrixEXT;
+PFN_vkGetPhysicalDeviceCooperativeVectorPropertiesEXT vkGetPhysicalDeviceCooperativeVectorPropertiesEXT;
+#endif /* defined(VK_EXT_cooperative_vector) */
 #if defined(VK_EXT_custom_resolve) && (defined(VK_KHR_dynamic_rendering) || defined(VK_VERSION_1_3))
 PFN_vkCmdBeginCustomResolveEXT vkCmdBeginCustomResolveEXT;
 #endif /* defined(VK_EXT_custom_resolve) && (defined(VK_KHR_dynamic_rendering) || defined(VK_VERSION_1_3)) */
@@ -4006,6 +4033,10 @@ PFN_vkGetDeviceCombinedImageSamplerIndexNVX vkGetDeviceCombinedImageSamplerIndex
 PFN_vkAcquireWinrtDisplayNV vkAcquireWinrtDisplayNV;
 PFN_vkGetWinrtDisplayNV vkGetWinrtDisplayNV;
 #endif /* defined(VK_NV_acquire_winrt_display) */
+#if defined(VK_NV_application_driver_state)
+PFN_vkGetApplicationDriverStateDataNV vkGetApplicationDriverStateDataNV;
+PFN_vkRestoreApplicationDriverStateNV vkRestoreApplicationDriverStateNV;
+#endif /* defined(VK_NV_application_driver_state) */
 #if defined(VK_NV_clip_space_w_scaling)
 PFN_vkCmdSetViewportWScalingNV vkCmdSetViewportWScalingNV;
 #endif /* defined(VK_NV_clip_space_w_scaling) */

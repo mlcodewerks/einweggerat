@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(spessasynth_core VERSION 4.3.22 LANGUAGES C)
+project(spessasynth_core VERSION 4.4.15 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -39,7 +39,8 @@ set(SS_SOURCES
     src/synthesizer/audio_engine/channel/note_on.c
     src/synthesizer/audio_engine/channel/note_off.c
     src/synthesizer/audio_engine/channel/controller_change.c
-    src/synthesizer/audio_engine/channel/dynamic_modulator_system.c
+    src/synthesizer/audio_engine/channel/controller_matrix.c
+    src/soundbank/modulator_curve.c
     src/synthesizer/audio_engine/channel/portamento_time.c
     src/synthesizer/audio_engine/channel/reset.c
     src/synthesizer/audio_engine/channel/data_entry.c
@@ -58,20 +59,143 @@ set(SS_SOURCES
     src/synthesizer/audio_engine/engine_components/dsp_chain/lowpass_filter.c
     src/synthesizer/audio_engine/engine_components/dsp_chain/modulation_envelope.c
     src/synthesizer/audio_engine/effects/delay_line.c
+    src/synthesizer/audio_engine/effects/dsp/first_order_filter.c
+    src/synthesizer/audio_engine/effects/dsp/svf_section.c
+    src/synthesizer/audio_engine/effects/dsp/state_variable_filter.c
+    src/synthesizer/audio_engine/effects/dsp/lfo.c
+    src/synthesizer/audio_engine/effects/dsp/kaiser.c
+    src/synthesizer/audio_engine/effects/dsp/oversampler.c
+    src/synthesizer/audio_engine/effects/dsp/delay_line.c
+    src/synthesizer/audio_engine/effects/dsp/delay_memory.c
+    src/synthesizer/audio_engine/effects/dsp/fixed_read.c
+    src/synthesizer/audio_engine/effects/dsp/grid_read.c
+    src/synthesizer/audio_engine/effects/dsp/faded_read.c
+    src/synthesizer/audio_engine/effects/xg/dsp/levels.c
+    src/synthesizer/audio_engine/effects/xg/dsp/conversion.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/clip_stack.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/input_eq.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/diffuser.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/tapped_line.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/modulated_line.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/allpass_chain.c
+    src/synthesizer/audio_engine/effects/xg/dsp/blocks/drive_section.c
+    src/synthesizer/audio_engine/effects/xg/dsp/xg_effect.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effect_list.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effect_block.c
+    src/synthesizer/audio_engine/effects/xg/dsp/xg_blocks.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/universal.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/eq.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/delays.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/choruses.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/tremolo.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/sweep_effect.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/drives.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/phasers.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/auto_wah.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/symphonic.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/rotary_speaker.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/early_reflections.c
+    src/synthesizer/audio_engine/effects/xg/dsp/effects/reverbs.c
+    src/synthesizer/audio_engine/effects/gs/equalizer.c
+    src/synthesizer/audio_engine/effects/gs/chorus.c
+    src/synthesizer/audio_engine/effects/gs/delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/glue.c
+    src/synthesizer/audio_engine/effects/gs/dsp/conversion.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/first_order_filter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/delay_line.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/send_input.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/lfo.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/biquad.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/peaking_band.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/output_lag.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/mono_mix.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/mono_pan.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/tremolo.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/phaser.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/wah.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/oversampler.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/state_variable_filter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/drive.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/amp_simulator.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/shelf_eq.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/enhancer.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/dynamics.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/kaiser.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/crossfade.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/modulated_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/stereo_output.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/hrtf_pair.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/positioner_3d.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/output_mode_3d.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/crosstalk_3d.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/rotary.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/lofi_quantizer.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/noise_generator.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/reverb.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/gate_reverb.c
     src/synthesizer/audio_engine/effects/reverb/reverb.c
     src/synthesizer/audio_engine/effects/reverb/dattorro.c
     src/synthesizer/audio_engine/effects/insertion_list.c
     src/synthesizer/audio_engine/effects/insertion/convert.c
     src/synthesizer/audio_engine/effects/insertion/utils.c
-    src/synthesizer/audio_engine/effects/insertion/thru.c
-    src/synthesizer/audio_engine/effects/insertion/stereo_eq.c
-    src/synthesizer/audio_engine/effects/insertion/phaser.c
-    src/synthesizer/audio_engine/effects/insertion/auto_pan.c
-    src/synthesizer/audio_engine/effects/insertion/auto_wah.c
-    src/synthesizer/audio_engine/effects/insertion/ph_auto_wah.c
-    src/synthesizer/audio_engine/effects/insertion/tremolo.c
-    src/synthesizer/audio_engine/effects/chorus/chorus.c
-    src/synthesizer/audio_engine/effects/delay/delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/thru.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/equalizer.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/spectrum.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/enhancer.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/dynamics_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/compressor.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/limiter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/phaser.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/auto_pan.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/auto_wah.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/drive_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/ph_auto_wah.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/tremolo_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/stereo_modulated_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/stereo_chorus_flanger.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/step_flanger.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/hexa_chorus.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/tremolo_chorus.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/space_d.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/stereo_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/modulation_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/tap_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/time_control_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/three_d.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/three_d_auto.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/three_d_manual.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/three_d_stage_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/three_d_chorus.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/three_d_delay.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/combination_stage.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/drive_combination.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/enhancer_combination.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/modulation_series.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/rotary.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/parallel_stage.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/parallel_combination.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/modulation_parallel.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/lo_fi_1.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/lo_fi_2.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/reverb_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/reverb.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/gate_reverb.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/pitch_shifter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/formant_filter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/pitch_shifter_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/two_voice_pitch_shifter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/feedback_pitch_shifter.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/humanizer.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/ring_modulator.c
+    src/synthesizer/audio_engine/effects/gs/dsp/blocks/bass_amp_simulator.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/multi_effect.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/rotary_multi.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/guitar_multis.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/clean_guitar_multi.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/bass_multi.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/rhodes_multi.c
+    src/synthesizer/audio_engine/effects/gs/dsp/effects/keyboard_multi.c
     src/synthesizer/processor.c
     src/sequencer/sequencer.c
     src/sflist/sflist.c
@@ -95,7 +219,7 @@ else()
     add_library(spessasynth STATIC ${SS_SOURCES})
 endif()
 
-set_target_properties(spessasynth PROPERTIES VERSION 4.3.22 SOVERSION 11)
+set_target_properties(spessasynth PROPERTIES VERSION 4.4.15 SOVERSION 13)
 
 target_include_directories(spessasynth
     PUBLIC  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
